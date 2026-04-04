@@ -42,7 +42,12 @@ app.post('/api/register', (req, res) => {
     });
 });
 
-// Start server
-app.listen(port, () => {
+// Health check endpoint (for ALB)
+app.get('/health', (req, res) => {
+    res.status(200).send('OK');
+});
+
+// Start server – IMPORTANT: bind to 0.0.0.0
+app.listen(port, '0.0.0.0', () => {
     console.log(`Server running on port ${port}`);
 });
