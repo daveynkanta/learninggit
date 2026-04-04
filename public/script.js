@@ -1,69 +1,53 @@
-// Mobile menu toggle
-const burger = document.querySelector('.burger');
-const navLinks = document.querySelector('.nav-links');
+require('dotenv').config();
+const express = require('express');
+const mysql = require('mysql2');
+const path = require('path');
 
-burger.addEventListener('click', () => {
-    navLinks.classList.toggle('active');
-    burger.classList.toggle('toggle');
+const app = express();
+const port = process.env.PORT || 3000;
+
+// MySQL connection pool
+const pool = mysql.createPool({
+    host: process.env.DB_HOST,
+    user: process.env.DB_USER,
+    password: process.env.DB_PASSWORD,
+    database: process.env.DB_NAME,
+    waitForConnections: true,
+    connectionLimit: 10,
+    queueLimit: 0
 });
 
-// Smooth scrolling for anchor links
-document.querySelectorAll('a[href^="#"]').forEach(anchor => {
-    anchor.addEventListener('click', function(e) {
-        e.preventDefault();
-        const target = document.querySelector(this.getAttribute('href'));
-        if (target) {
-            target.scrollIntoView({
-                behavior: 'smooth',
-                block: 'start'
-            });
-            // Close mobile menu if open
-            navLinks.classList.remove('active');
+// Middleware
+app.use(express.json());
+app.use(express.static(path.join(__dirname, 'public')));
+
+// API endpoint for registration
+app.post('/api/register', (req, res) => {
+    const { firstName, middleName, lastName, phone, address, course } = req.body;
+    if (!firstName || !lastName || !phone || !address || !course) {
+        return res.status(400).json({ error: 'Missing required fields' });
+    }
+
+    const sql = `
+        INSERT INTO registrations 
+        (first_name, middle_name, last_name, phone, address, course) 
+        VALUES (?, ?, ?, ?, ?, ?)
+    `;
+    pool.execute(sql, [firstName, middleName, lastName, phone, address, course], (err, result) => {
+        if (err) {
+            console.error('Database error:', err);
+            return res.status(500).json({ error: 'Database error' });
         }
+        res.json({ success: true, id: result.insertId });
     });
 });
 
-// FAQ accordion
-const faqItems = document.querySelectorAll('.faq-item');
-
-faqItems.forEach(item => {
-    const question = item.querySelector('.faq-question');
-    question.addEventListener('click', () => {
-        // Close other items (optional)
-        // faqItems.forEach(i => {
-        //     if (i !== item) i.classList.remove('active');
-        // });
-        item.classList.toggle('active');
-    });
+// Health check endpoint (for ALB)
+app.get('/health', (req, res) => {
+    res.status(200).send('OK');
 });
 
-// Registration form submission (only on register.html)
-const form = document.getElementById('registration-form');
-if (form) {
-    form.addEventListener('submit', async (e) => {
-        e.preventDefault();
-        const formData = new FormData(form);
-        const data = Object.fromEntries(formData.entries());
-
-        try {
-            const response = await fetch('/api/register', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(data)
-            });
-            const result = await response.json();
-            const messageDiv = document.getElementById('form-message');
-            if (response.ok) {
-                messageDiv.style.color = 'green';
-                messageDiv.textContent = 'Registration successful! We will contact you soon.';
-                form.reset();
-            } else {
-                messageDiv.style.color = 'red';
-                messageDiv.textContent = result.error || 'Registration failed. Please try again.';
-            }
-        } catch (error) {
-            document.getElementById('form-message').style.color = 'red';
-            document.getElementById('form-message').textContent = 'Network error. Please check your connection.';
-        }
-    });
-}
+// Start server – IMPORTANT: bind to 0.0.0.0
+app.listen(port, '0.0.0.0', () => {
+    console.log(`Server running on port ${port}`);
+});
